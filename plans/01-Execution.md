@@ -44,10 +44,10 @@ The times in the roadmap are budgets. Each phase below ends with a runnable chec
 
 ## Phase 5 · Lab
 
-- [ ] Prepare fresh isolated fixture identities and collaborating tasks for each run. Register lab accounts through normal identity logic.
-- [ ] Implement scenarios in [04](04-Trust.md) using the same handlers as ordinary work. No direct edits to outcomes or scores.
-- [ ] Expose independent endpoints and a combined command. Derive each verdict from stored effects. Save redacted evidence even on failure.
-- [ ] **Checkpoint** — V18–V22. Run all twice and compare invariants.
+- [x] Prepare fresh isolated fixture identities and collaborating tasks for each run. Register lab accounts through normal identity logic.
+- [x] Implement scenarios in [04](04-Trust.md) using the same handlers as ordinary work. No direct edits to outcomes or scores.
+- [x] Expose independent endpoints and a combined command. Derive each verdict from stored effects. Save redacted evidence even on failure.
+- [x] **Checkpoint** — V18–V22. Run all twice and compare invariants.
 
 ## Phase 6 · Oversight
 

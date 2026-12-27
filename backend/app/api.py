@@ -25,14 +25,23 @@ from app.db import Database
 from app.discovery import build_role_request, evaluate_candidates, serialize_discovery
 from app.errors import AppError
 from app.identity import KeyStore
+from app.lab import (
+    create_lab_run_record,
+    execute_lab_scenario,
+    get_lab_run,
+    list_lab_runs,
+    serialize_incident,
+)
 from app.messages import accept_handoff_message, serialize_message
 from app.models import (
     Agent,
     Contribution,
     Discovery,
+    LabRun,
     Message,
     ReputationEvent,
     ReviewAttempt,
+    SecurityIncident,
     SystemState,
     Task,
     VerifiedReview,
@@ -51,6 +60,7 @@ from app.schemas import (
     AgentRegisterRequest,
     DiscoveryPreviewRequest,
     HealthResponse,
+    LabRunRequest,
     SessionStartRequest,
     TaskCreateRequest,
 )
@@ -598,6 +608,98 @@ def list_review_attempts_route(
             stmt = stmt.where(ReviewAttempt.decision == decision)
         rows = list(session.execute(stmt.order_by(ReviewAttempt.created_at.desc()).limit(limit)).scalars().all())
         return {"items": [serialize_review_attempt(r) for r in rows]}
+
+
+@router.post("/lab/runs", status_code=202, tags=["lab"])
+async def start_lab_run_route(payload: LabRunRequest, request: Request) -> Response:
+    require_operator(request, check_csrf=True)
+    settings = _get_settings(request)
+    if not settings.enable_lab:
+        raise AppError("FORBIDDEN", "Security Lab is disabled by configuration.", status_code=403)
+    db = _get_db(request)
+    ks = _get_keystore(request)
+    meta = create_lab_run_record(db, payload.scenario)
+
+    async def _run():
+        try:
+            await execute_lab_scenario(
+                db,
+                ks,
+                settings,
+                run_id=meta["run_id"],
+                scope_id=meta["scope_id"],
+                scenario=payload.scenario,
+                clock_fn=request.app.state.clock_fn,
+            )
+        finally:
+            request.app.state.active_tasks.pop(f"lab:{meta['run_id']}", None)
+
+    coro = asyncio.create_task(_run())
+    request.app.state.active_tasks[f"lab:{meta['run_id']}"] = coro
+    return JSONResponse(status_code=202, content=meta)
+
+
+@router.get("/lab/runs", tags=["lab"])
+def list_lab_runs_route(request: Request, limit: int = Query(default=25, ge=1, le=100)) -> dict[str, Any]:
+    require_operator(request)
+    db = _get_db(request)
+    with db.read_session() as session:
+        return {"items": list_lab_runs(session, limit=limit)}
+
+
+@router.get("/lab/runs/{run_id}", tags=["lab"])
+def get_lab_run_route(run_id: str, request: Request) -> dict[str, Any]:
+    require_operator(request)
+    db = _get_db(request)
+    with db.read_session() as session:
+        return get_lab_run(session, run_id)
+
+
+@router.get("/incidents", tags=["security"])
+def list_incidents_route(
+    request: Request,
+    category: str | None = Query(default=None, max_length=64),
+    severity: str | None = Query(default=None, max_length=16),
+    agent_id: str | None = Query(default=None, max_length=64),
+    task_id: str | None = Query(default=None, max_length=64),
+    run_id: str | None = Query(default=None, max_length=64),
+    scope: str | None = Query(default=None, max_length=64),
+    limit: int = Query(default=25, ge=1, le=100),
+) -> dict[str, Any]:
+    require_operator(request)
+    db = _get_db(request)
+    with db.read_session() as session:
+        stmt = select(SecurityIncident)
+        if run_id:
+            stmt = stmt.where(SecurityIncident.run_id == run_id)
+        elif scope:
+            stmt = stmt.where(SecurityIncident.scope_id == scope)
+        else:
+            stmt = stmt.where(SecurityIncident.scope_id == NORMAL_SCOPE)
+        if category:
+            stmt = stmt.where(SecurityIncident.category == category)
+        if severity:
+            stmt = stmt.where(SecurityIncident.severity == severity)
+        if task_id:
+            stmt = stmt.where(SecurityIncident.task_id == task_id)
+        if agent_id:
+            stmt = stmt.where(
+                (SecurityIncident.attributed_actor_id == agent_id)
+                | (SecurityIncident.claimed_id_text == agent_id)
+            )
+        rows = list(session.execute(stmt.order_by(SecurityIncident.created_at.desc()).limit(limit)).scalars().all())
+        return {"items": [serialize_incident(r) for r in rows]}
+
+
+@router.get("/incidents/{incident_id}", tags=["security"])
+def get_incident_route(incident_id: str, request: Request) -> dict[str, Any]:
+    require_operator(request)
+    db = _get_db(request)
+    with db.read_session() as session:
+        inc = session.get(SecurityIncident, incident_id)
+        if inc is None:
+            raise AppError("NOT_FOUND", "Incident not found.", status_code=404)
+        return serialize_incident(inc)
 
 
 @router.get("/audit", tags=["audit"])

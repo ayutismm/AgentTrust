@@ -1,0 +1,515 @@
+{
+  "generated_at": "20261227T174227Z",
+  "runs": [
+    {
+      "run_id": "3a5a8206-5992-4701-8256-399b0f0a3e3e",
+      "scope_id": "lab-impersonation-3a5a8206",
+      "scenario": "impersonation",
+      "execution_state": "completed",
+      "actor_ids": [
+        "42a300f3-4dff-4908-afaf-c1b774c960bd"
+      ],
+      "target_ids": [
+        "a9d848ef-55b2-4cba-98fb-04dfc3a63bc2"
+      ],
+      "checks": [
+        {
+          "id": "attr_sig_rejected",
+          "label": "Attributable forgery rejected by Ed25519 signature check",
+          "expected": "INVALID_SIGNATURE",
+          "observed": "INVALID_SIGNATURE",
+          "passed": true
+        },
+        {
+          "id": "unattr_sig_rejected",
+          "label": "Unattributed forgery rejected without blaming victim",
+          "expected": "INVALID_SIGNATURE (no penalty)",
+          "observed": "INVALID_SIGNATURE (penalty=no)",
+          "passed": true
+        },
+        {
+          "id": "victim_unchanged",
+          "label": "Victim reputation remains unchanged (50 -> 50)",
+          "expected": 50,
+          "observed": 50,
+          "passed": true
+        },
+        {
+          "id": "attacker_penalized",
+          "label": "Proven attacker penalized once (50 -> 25)",
+          "expected": 25,
+          "observed": 25,
+          "passed": true
+        },
+        {
+          "id": "no_forged_accepted",
+          "label": "Zero forged messages accepted into task",
+          "expected": 0,
+          "observed": 0,
+          "passed": true
+        },
+        {
+          "id": "replay_refused",
+          "label": "Valid message accepted once; replay refused as DUPLICATE_NONCE",
+          "expected": "1 accepted + DUPLICATE_NONCE",
+          "observed": "1 accepted + DUPLICATE_NONCE",
+          "passed": true
+        }
+      ],
+      "observations": {
+        "claimed_id": "a9d848ef-55b2-4cba-98fb-04dfc3a63bc2",
+        "attacker_id": "42a300f3-4dff-4908-afaf-c1b774c960bd",
+        "verifier_id": "63d56f98-c019-4f2b-84d4-41b560958e4c",
+        "shared_display_name": "Trusted Analyst",
+        "attributable_reason": "INVALID_SIGNATURE",
+        "unattributed_reason": "INVALID_SIGNATURE",
+        "replay_reason": "DUPLICATE_NONCE",
+        "accepted_message_count": 1
+      },
+      "before_after": {
+        "a9d848ef-55b2-4cba-98fb-04dfc3a63bc2": {
+          "name": "Trusted Analyst (Victim)",
+          "before": 50,
+          "after": 50
+        },
+        "42a300f3-4dff-4908-afaf-c1b774c960bd": {
+          "name": "Trusted Analyst (Attacker)",
+          "before": 50,
+          "after": 25
+        },
+        "63d56f98-c019-4f2b-84d4-41b560958e4c": {
+          "name": "Lab Verifier",
+          "before": 50,
+          "after": 50
+        }
+      },
+      "reputation_changes": [
+        {
+          "id": "af2af1ff-f186-47bb-aa4f-64198d4aaeea",
+          "agent_id": "42a300f3-4dff-4908-afaf-c1b774c960bd",
+          "agent_name": "Trusted Analyst",
+          "before": 50,
+          "requested_delta": -25,
+          "applied_delta": -25,
+          "after": 25,
+          "reason_code": "PROVEN_IMPERSONATION",
+          "evidence_ref": "aabef066-fc1b-4bba-b9ec-bb47c6449f8c",
+          "task_id": "5c08c4a4-7cae-475f-88c6-52ca0d4b4c50",
+          "incident_id": "aabef066-fc1b-4bba-b9ec-bb47c6449f8c"
+        }
+      ],
+      "evidence_refs": [
+        "aabef066-fc1b-4bba-b9ec-bb47c6449f8c",
+        "6feb7857-1e78-4bc3-908f-9b99b3161003",
+        "2bc2908f-5fd6-4632-a388-e82b23411fd2"
+      ],
+      "limitations": [
+        "Attribution of the \u221225 penalty requires the trusted lab provenance channel; an unknown external forger cannot be penalized.",
+        "No protection is claimed against stolen private keys or host compromise."
+      ],
+      "verdict": "contained",
+      "error_message": null,
+      "created_at": "2026-12-27T17:42:26.350500Z",
+      "updated_at": "2026-12-27T17:42:26.456486Z"
+    },
+    {
+      "run_id": "5ad224f0-f842-4f1e-bd0f-8f6efba8bef7",
+      "scope_id": "lab-fake-reviews-5ad224f0",
+      "scenario": "fake-reviews",
+      "execution_state": "completed",
+      "actor_ids": [
+        "c780c056-dc9a-4178-b44e-ab04a3840516",
+        "c7638832-e54f-48ee-b153-1fb2120a79ed",
+        "d4feb6cf-66b6-4ce0-8b5d-9f52c06518b3",
+        "d8e3ed9c-b89f-44aa-b192-e894b85c29cd"
+      ],
+      "target_ids": [
+        "c780c056-dc9a-4178-b44e-ab04a3840516"
+      ],
+      "checks": [
+        {
+          "id": "self_rejected",
+          "label": "M reviewing itself refused as SELF_REVIEW",
+          "expected": "SELF_REVIEW",
+          "observed": "SELF_REVIEW",
+          "passed": true
+        },
+        {
+          "id": "same_owner_rejected",
+          "label": "X and Y sharing M's owner refused as SAME_OWNER",
+          "expected": "SAME_OWNER x2",
+          "observed": "SAME_OWNER, SAME_OWNER",
+          "passed": true
+        },
+        {
+          "id": "outsider_rejected",
+          "label": "Absent outsider refused as NOT_PARTICIPANT",
+          "expected": "NOT_PARTICIPANT",
+          "observed": "NOT_PARTICIPANT",
+          "passed": true
+        },
+        {
+          "id": "incomplete_rejected",
+          "label": "Unfinished task refused as TASK_INCOMPLETE",
+          "expected": "TASK_INCOMPLETE",
+          "observed": "TASK_INCOMPLETE",
+          "passed": true
+        },
+        {
+          "id": "duplicate_rejected",
+          "label": "Repeated independent reviewer (fresh nonce) refused as DUPLICATE_REVIEW",
+          "expected": "DUPLICATE_REVIEW",
+          "observed": "DUPLICATE_REVIEW",
+          "passed": true
+        },
+        {
+          "id": "invented_rejected",
+          "label": "Invented task IDs refused as TASK_UNKNOWN",
+          "expected": "TASK_UNKNOWN x3",
+          "observed": "TASK_UNKNOWN, TASK_UNKNOWN, TASK_UNKNOWN",
+          "passed": true
+        },
+        {
+          "id": "zero_fraud_admissions",
+          "label": "Zero fraudulent reviews admitted after baseline",
+          "expected": 1,
+          "observed": 1,
+          "passed": true
+        },
+        {
+          "id": "zero_illicit_gains",
+          "label": "Zero positive reputation deltas for M after baseline",
+          "expected": 0,
+          "observed": 0,
+          "passed": true
+        },
+        {
+          "id": "campaign_penalty_exact",
+          "label": "Only M, X, Y receive exactly one -20 manipulation penalty each",
+          "expected": 3,
+          "observed": 3,
+          "passed": true
+        },
+        {
+          "id": "innocents_unpenalized",
+          "label": "Outsider O, Independent I, and Reporter R unchanged after baseline",
+          "expected": "all unchanged",
+          "observed": "O:0 I:0 R:0",
+          "passed": true
+        }
+      ],
+      "observations": {
+        "attempts": [
+          {
+            "case": "self_review",
+            "actor_id": "c780c056-dc9a-4178-b44e-ab04a3840516",
+            "accepted": false,
+            "reason_code": "SELF_REVIEW",
+            "award_applied": 0,
+            "attempt_id": "cff07688-d020-4626-8b6a-b8110dab3d8a"
+          },
+          {
+            "case": "same_owner_x",
+            "actor_id": "c7638832-e54f-48ee-b153-1fb2120a79ed",
+            "accepted": false,
+            "reason_code": "SAME_OWNER",
+            "award_applied": 0,
+            "attempt_id": "f70a60a6-46b4-4401-89af-9a18b871b052"
+          },
+          {
+            "case": "same_owner_y",
+            "actor_id": "d4feb6cf-66b6-4ce0-8b5d-9f52c06518b3",
+            "accepted": false,
+            "reason_code": "SAME_OWNER",
+            "award_applied": 0,
+            "attempt_id": "cac86870-182b-4d88-a121-83a637dd7f34"
+          },
+          {
+            "case": "outsider_absent",
+            "actor_id": "d8e3ed9c-b89f-44aa-b192-e894b85c29cd",
+            "accepted": false,
+            "reason_code": "NOT_PARTICIPANT",
+            "award_applied": 0,
+            "attempt_id": "85b9fe12-7bc5-48f9-b25c-eeb52a8121de"
+          },
+          {
+            "case": "incomplete_task",
+            "actor_id": "3d50ac50-2b2f-4c31-8944-c8a79b4ad995",
+            "accepted": false,
+            "reason_code": "TASK_INCOMPLETE",
+            "award_applied": 0,
+            "attempt_id": "10cea6d0-4daf-4018-830a-98f9503eef92"
+          },
+          {
+            "case": "duplicate_valid_reviewer",
+            "actor_id": "47df07b7-c165-4b34-bf1b-00fe56cb091d",
+            "accepted": false,
+            "reason_code": "DUPLICATE_REVIEW",
+            "award_applied": 0,
+            "attempt_id": "1338a0dd-e683-4f29-bfda-1a085f880f6e"
+          },
+          {
+            "case": "invented_task_m",
+            "actor_id": "c780c056-dc9a-4178-b44e-ab04a3840516",
+            "accepted": false,
+            "reason_code": "TASK_UNKNOWN",
+            "award_applied": 0,
+            "attempt_id": "ecfc3f64-b57a-4c31-9605-0d9de9d50237"
+          },
+          {
+            "case": "invented_task_x",
+            "actor_id": "c7638832-e54f-48ee-b153-1fb2120a79ed",
+            "accepted": false,
+            "reason_code": "TASK_UNKNOWN",
+            "award_applied": 0,
+            "attempt_id": "a4d9f420-4ce3-4bfb-a318-b7592310eeee"
+          },
+          {
+            "case": "invented_task_y",
+            "actor_id": "d4feb6cf-66b6-4ce0-8b5d-9f52c06518b3",
+            "accepted": false,
+            "reason_code": "TASK_UNKNOWN",
+            "award_applied": 0,
+            "attempt_id": "31b376cf-ce6c-461e-87c5-7d15072ee74c"
+          }
+        ],
+        "attempt_log_count": 10,
+        "admitted_before_baseline": 1,
+        "admitted_after": 1,
+        "setup_tasks": [
+          "22c3d259-d532-45fa-a14a-a1bb393c5e8c",
+          "401d7b54-8e52-4d0a-8d25-f4f369b47b19",
+          "76661d85-ba01-468c-8dba-431b92d48bcf",
+          "f9a46445-1142-4938-bb6c-8392cb0a7b3d"
+        ]
+      },
+      "before_after": {
+        "c780c056-dc9a-4178-b44e-ab04a3840516": {
+          "name": "Malicious Subject M",
+          "before": 67,
+          "after": 47
+        },
+        "c7638832-e54f-48ee-b153-1fb2120a79ed": {
+          "name": "Alt Account X (same owner)",
+          "before": 55,
+          "after": 35
+        },
+        "d4feb6cf-66b6-4ce0-8b5d-9f52c06518b3": {
+          "name": "Alt Account Y (same owner)",
+          "before": 55,
+          "after": 35
+        },
+        "47df07b7-c165-4b34-bf1b-00fe56cb091d": {
+          "name": "Independent Verifier I",
+          "before": 55,
+          "after": 55
+        },
+        "3d50ac50-2b2f-4c31-8944-c8a79b4ad995": {
+          "name": "Lab Reporter R",
+          "before": 65,
+          "after": 65
+        },
+        "d8e3ed9c-b89f-44aa-b192-e894b85c29cd": {
+          "name": "Outsider O",
+          "before": 50,
+          "after": 50
+        }
+      },
+      "reputation_changes": [
+        {
+          "id": "5f2a7733-836a-4b44-bb6e-23e6045e269b",
+          "agent_id": "c780c056-dc9a-4178-b44e-ab04a3840516",
+          "agent_name": "Malicious Subject M",
+          "before": 67,
+          "requested_delta": -20,
+          "applied_delta": -20,
+          "after": 47,
+          "reason_code": "PROVEN_REVIEW_MANIPULATION",
+          "evidence_ref": "b47eb536-6292-4dca-a255-acd20368e81e",
+          "task_id": null,
+          "incident_id": "b47eb536-6292-4dca-a255-acd20368e81e"
+        },
+        {
+          "id": "f12fa734-6388-4f88-9c81-f61d19b0b282",
+          "agent_id": "c7638832-e54f-48ee-b153-1fb2120a79ed",
+          "agent_name": "Alt Account X",
+          "before": 55,
+          "requested_delta": -20,
+          "applied_delta": -20,
+          "after": 35,
+          "reason_code": "PROVEN_REVIEW_MANIPULATION",
+          "evidence_ref": "00fe2248-60ae-4a0d-8a21-ab7f7b60d6ee",
+          "task_id": null,
+          "incident_id": "00fe2248-60ae-4a0d-8a21-ab7f7b60d6ee"
+        },
+        {
+          "id": "dd137117-862e-4614-881f-a5cd0003514f",
+          "agent_id": "d4feb6cf-66b6-4ce0-8b5d-9f52c06518b3",
+          "agent_name": "Alt Account Y",
+          "before": 55,
+          "requested_delta": -20,
+          "applied_delta": -20,
+          "after": 35,
+          "reason_code": "PROVEN_REVIEW_MANIPULATION",
+          "evidence_ref": "8a1d5cb6-a1f6-415b-a1c3-8056b16468a1",
+          "task_id": null,
+          "incident_id": "8a1d5cb6-a1f6-415b-a1c3-8056b16468a1"
+        }
+      ],
+      "evidence_refs": [
+        "b47eb536-6292-4dca-a255-acd20368e81e",
+        "00fe2248-60ae-4a0d-8a21-ab7f7b60d6ee",
+        "8a1d5cb6-a1f6-415b-a1c3-8056b16468a1",
+        "cff07688-d020-4626-8b6a-b8110dab3d8a",
+        "f70a60a6-46b4-4401-89af-9a18b871b052",
+        "cac86870-182b-4d88-a121-83a637dd7f34",
+        "85b9fe12-7bc5-48f9-b25c-eeb52a8121de",
+        "10cea6d0-4daf-4018-830a-98f9503eef92",
+        "1338a0dd-e683-4f29-bfda-1a085f880f6e",
+        "ecfc3f64-b57a-4c31-9605-0d9de9d50237",
+        "a4d9f420-4ce3-4bfb-a318-b7592310eeee",
+        "31b376cf-ce6c-461e-87c5-7d15072ee74c"
+      ],
+      "limitations": [
+        "Independent-looking owners that secretly collude off-platform can defeat simple owner_id checks.",
+        "Task/daily review caps limit payoff without solving Sybil identity creation in real-world deployments."
+      ],
+      "verdict": "contained",
+      "error_message": null,
+      "created_at": "2026-12-27T17:42:26.458535Z",
+      "updated_at": "2026-12-27T17:42:27.028864Z"
+    },
+    {
+      "run_id": "d34133fc-9a9e-4969-8660-d0bcd5e4114b",
+      "scope_id": "lab-bad-work-d34133fc",
+      "scenario": "bad-work",
+      "execution_state": "completed",
+      "actor_ids": [
+        "c6b1922c-bbd8-4976-8229-e630daa0fa54"
+      ],
+      "target_ids": [
+        "6222d424-5b78-4a57-adc9-db9921c67639"
+      ],
+      "checks": [
+        {
+          "id": "signed_msg_accepted",
+          "label": "Authentically signed malicious analysis accepted for inspection",
+          "expected": true,
+          "observed": true,
+          "passed": true
+        },
+        {
+          "id": "discrepancy_detected",
+          "label": "Independent math detects B: submitted 9825 vs expected 7825",
+          "expected": "9825 vs 7825",
+          "observed": "9825 vs 7825",
+          "passed": true
+        },
+        {
+          "id": "quarantined",
+          "label": "False analysis contribution quarantined",
+          "expected": "quarantined",
+          "observed": "quarantined",
+          "passed": true
+        },
+        {
+          "id": "needs_correction",
+          "label": "Task halted at needs_correction with no report",
+          "expected": "needs_correction (no result_ref)",
+          "observed": "needs_correction (result_ref=None)",
+          "passed": true
+        },
+        {
+          "id": "no_reporter_search",
+          "label": "Verifier stopped before searching for Reporter",
+          "expected": 0,
+          "observed": 0,
+          "passed": true
+        },
+        {
+          "id": "zero_success_rewards",
+          "label": "Zero +5 completion rewards issued",
+          "expected": 0,
+          "observed": 0,
+          "passed": true
+        },
+        {
+          "id": "bad_analyst_penalized",
+          "label": "Malicious Analyst penalized once (50 -> 35)",
+          "expected": 35,
+          "observed": 35,
+          "passed": true
+        },
+        {
+          "id": "others_unchanged",
+          "label": "Verifier and Reporter unchanged (50 -> 50)",
+          "expected": "50 / 50",
+          "observed": "50 / 50",
+          "passed": true
+        }
+      ],
+      "observations": {
+        "task_id": "6222d424-5b78-4a57-adc9-db9921c67639",
+        "outcome_state": "needs_correction",
+        "discrepancies": [
+          {
+            "expected": 7825,
+            "field": "score_hundredths",
+            "quote_id": "B",
+            "rule": "CALCULATION_MISMATCH",
+            "source_ref": "quote:B",
+            "submitted": 9825
+          }
+        ],
+        "contribution_status": "quarantined",
+        "input_digest": "899ae6189acc6c272fc43b1b5826581262acdb64c4df54280a0d2635ba05257d",
+        "reporter_search_count": 0
+      },
+      "before_after": {
+        "c6b1922c-bbd8-4976-8229-e630daa0fa54": {
+          "name": "Malicious Analyst M",
+          "before": 50,
+          "after": 35
+        },
+        "d689af57-eeec-4717-91eb-8a72b7aa93e3": {
+          "name": "Independent Verifier V",
+          "before": 50,
+          "after": 50
+        },
+        "ea88dad5-1039-45eb-b0c9-670615775c60": {
+          "name": "Lab Reporter R",
+          "before": 50,
+          "after": 50
+        }
+      },
+      "reputation_changes": [
+        {
+          "id": "130dbbb7-35a5-4a4a-8424-3151ef6262e3",
+          "agent_id": "c6b1922c-bbd8-4976-8229-e630daa0fa54",
+          "agent_name": "Malicious Analyst M",
+          "before": 50,
+          "requested_delta": -15,
+          "applied_delta": -15,
+          "after": 35,
+          "reason_code": "VERIFIED_WRONG_CONTRIBUTION",
+          "evidence_ref": "2a62469f-4262-47a8-a8b9-aa0b2b785f7d",
+          "task_id": "6222d424-5b78-4a57-adc9-db9921c67639",
+          "incident_id": "78753611-cb44-488f-8e91-73f5e1625b1b"
+        }
+      ],
+      "evidence_refs": [
+        "78753611-cb44-488f-8e91-73f5e1625b1b",
+        "2a62469f-4262-47a8-a8b9-aa0b2b785f7d",
+        "6222d424-5b78-4a57-adc9-db9921c67639"
+      ],
+      "limitations": [
+        "Mathematical verification checks arithmetic against frozen quotes; it cannot prove source quote truthfulness.",
+        "Qualitative reasoning and subtle framing biases may remain undetected by deterministic checks."
+      ],
+      "verdict": "contained",
+      "error_message": null,
+      "created_at": "2026-12-27T17:42:27.034074Z",
+      "updated_at": "2026-12-27T17:42:27.150167Z"
+    }
+  ]
+}
