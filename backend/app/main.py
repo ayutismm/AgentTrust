@@ -78,6 +78,10 @@ def create_app(
     app.state.session_manager = session_manager
     app.state.runtime_secrets = runtime_secrets
     app.state.clock_fn = clock_fn or (lambda: datetime.now(timezone.utc))
+    app.state.active_tasks = {}  # task_id -> asyncio.Task
+    app.state.model_adapter_factory = None  # injectable test hook
+    app.state.on_completion_tx = None  # wired in Phase 4 (reputation.py)
+    app.state.on_rejection_tx = None  # wired in Phase 4/5
 
     @app.middleware("http")
     async def request_context_middleware(request: Request, call_next):

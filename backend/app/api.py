@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 from typing import Any
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.audit import get_high_watermark, query_audit
 from app.auth import (
@@ -24,7 +26,16 @@ from app.discovery import build_role_request, evaluate_candidates, serialize_dis
 from app.errors import AppError
 from app.identity import KeyStore
 from app.messages import accept_handoff_message, serialize_message
-from app.models import Agent, Discovery, Message, ReputationEvent, SystemState, Task, VerifiedReview
+from app.models import (
+    Agent,
+    Contribution,
+    Discovery,
+    Message,
+    ReputationEvent,
+    SystemState,
+    Task,
+    VerifiedReview,
+)
 from app.registry import (
     get_agent_profile,
     list_agents,
@@ -38,8 +49,15 @@ from app.schemas import (
     DiscoveryPreviewRequest,
     HealthResponse,
     SessionStartRequest,
+    TaskCreateRequest,
 )
 from app.seed import NORMAL_SCOPE
+from app.workflow import (
+    create_task_record,
+    run_task_workflow,
+    serialize_task_detail,
+    serialize_task_summary,
+)
 
 router = APIRouter(prefix="/api/v1")
 
@@ -325,6 +343,188 @@ async def submit_message_route(request: Request) -> Response:
             },
         )
     return JSONResponse(status_code=201, content=res.to_status_dict())
+
+
+def _schedule_workflow(app, task_id: str, scope_id: str = NORMAL_SCOPE) -> None:
+    adapter = None
+    if app.state.model_adapter_factory is not None:
+        with app.state.db.read_session() as session:
+            t = session.get(Task, task_id)
+            if t is not None:
+                adapter = app.state.model_adapter_factory(t)
+
+    async def _runner():
+        try:
+            await run_task_workflow(
+                app.state.db,
+                app.state.keystore,
+                app.state.settings,
+                task_id=task_id,
+                scope_id=scope_id,
+                adapter=adapter,
+                clock_fn=app.state.clock_fn,
+                on_completion_tx=app.state.on_completion_tx,
+                on_rejection_tx=app.state.on_rejection_tx,
+            )
+        finally:
+            app.state.active_tasks.pop(task_id, None)
+
+    coro = asyncio.create_task(_runner())
+    app.state.active_tasks[task_id] = coro
+
+
+@router.post("/tasks", status_code=202, tags=["tasks"])
+async def create_task_route(payload: TaskCreateRequest, request: Request) -> Response:
+    op = require_operator(request, check_csrf=True)
+    db = _get_db(request)
+    settings = _get_settings(request)
+    idem_key = request.headers.get(IDEMPOTENCY_HEADER_NAME)
+    body_dict = payload.model_dump()
+    body_digest, cached = check_idempotency_receipt(
+        db,
+        operator_id=op.operator_id,
+        command="POST /tasks",
+        idempotency_key=idem_key,
+        body_obj=body_dict,
+    )
+    if cached is not None:
+        return JSONResponse(status_code=cached["status_code"], content=cached["response"])
+
+    created = create_task_record(
+        db,
+        settings,
+        scope_id=NORMAL_SCOPE,
+        operator_id=op.operator_id,
+        dataset_id=payload.dataset_id,
+        description=payload.description,
+        weights=payload.weights.model_dump(),
+        quality_floor=payload.quality_floor,
+        mode=payload.mode,
+        creation_key=payload.creation_key or idem_key,
+    )
+    if idem_key and body_digest:
+        with db.write_tx() as session:
+            save_idempotency_receipt(
+                session,
+                operator_id=op.operator_id,
+                command="POST /tasks",
+                idempotency_key=idem_key,
+                body_digest=body_digest,
+                status_code=202,
+                response_obj=created,
+                linked_resource=created["id"],
+            )
+
+    if created["state"] == "queued":
+        _schedule_workflow(request.app, created["id"], scope_id=NORMAL_SCOPE)
+    return JSONResponse(status_code=202, content=created)
+
+
+@router.get("/tasks", tags=["tasks"])
+def list_tasks_route(
+    request: Request,
+    state: str | None = Query(default=None, max_length=32),
+    agent_id: str | None = Query(default=None, max_length=64),
+    limit: int = Query(default=25, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    require_operator(request)
+    db = _get_db(request)
+    with db.read_session() as session:
+        stmt = select(Task).where(Task.scope_id == NORMAL_SCOPE)
+        if state:
+            stmt = stmt.where(Task.state == state)
+        if agent_id:
+            from app.models import TaskParticipant
+            sub = select(TaskParticipant.task_id).where(TaskParticipant.agent_id == agent_id)
+            stmt = stmt.where(Task.id.in_(sub))
+        total = int(session.execute(select(func.count()).select_from(stmt.subquery())).scalar() or 0)
+        rows = list(
+            session.execute(stmt.order_by(Task.created_at.desc()).offset(offset).limit(limit)).scalars().all()
+        )
+        return {
+            "items": [serialize_task_summary(t) for t in rows],
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+        }
+
+
+@router.get("/tasks/{task_id}", tags=["tasks"])
+def get_task_route(task_id: str, request: Request) -> dict[str, Any]:
+    require_operator(request)
+    db = _get_db(request)
+    with db.read_session() as session:
+        task = session.get(Task, task_id)
+        if task is None or task.scope_id != NORMAL_SCOPE:
+            raise AppError("NOT_FOUND", "Task not found in this scope.", status_code=404)
+        data = serialize_task_detail(session, task)
+        data["event_cursor"] = get_high_watermark(session, scope_id=NORMAL_SCOPE)
+        return data
+
+
+@router.get("/tasks/{task_id}/report", tags=["tasks"])
+def get_task_report_route(task_id: str, request: Request) -> dict[str, Any]:
+    require_operator(request)
+    db = _get_db(request)
+    with db.read_session() as session:
+        task = session.get(Task, task_id)
+        if task is None or task.scope_id != NORMAL_SCOPE:
+            raise AppError("NOT_FOUND", "Task not found in this scope.", status_code=404)
+        if task.state != "completed" or not task.result_ref:
+            raise AppError(
+                "REPORT_UNAVAILABLE",
+                f"Verified report is only available after task completion (current state: '{task.state}').",
+                status_code=409,
+            )
+        contrib = session.get(Contribution, task.result_ref)
+        if contrib is None:
+            raise AppError("REPORT_UNAVAILABLE", "Report artifact is missing.", status_code=409)
+        return {
+            "task_id": task_id,
+            "report_id": contrib.id,
+            "artifact_digest": contrib.artifact_digest,
+            "created_at": contrib.created_at,
+            "report": json.loads(contrib.payload_json),
+        }
+
+
+@router.post("/tasks/{task_id}/correct", status_code=202, tags=["tasks"])
+async def create_correction_task_route(task_id: str, request: Request) -> Response:
+    op = require_operator(request, check_csrf=True)
+    db = _get_db(request)
+    settings = _get_settings(request)
+    with db.read_session() as session:
+        orig = session.get(Task, task_id)
+        if orig is None or orig.scope_id != NORMAL_SCOPE:
+            raise AppError("NOT_FOUND", "Task not found in this scope.", status_code=404)
+        if orig.state != "needs_correction":
+            raise AppError(
+                "CONFLICT",
+                f"Correction task can only be started from 'needs_correction' state (current: '{orig.state}').",
+                status_code=409,
+            )
+        frozen_ds = json.loads(orig.frozen_dataset_json)
+        weights = json.loads(orig.weights_json)
+        desc = orig.description
+        floor = orig.quality_floor
+        mode = orig.mode
+
+    created = create_task_record(
+        db,
+        settings,
+        scope_id=NORMAL_SCOPE,
+        operator_id=op.operator_id,
+        dataset_id=frozen_ds["id"],
+        description=desc,
+        weights=weights,
+        quality_floor=floor,
+        mode=mode,
+        parent_task_id=task_id,
+        custom_dataset=frozen_ds,
+    )
+    _schedule_workflow(request.app, created["id"], scope_id=NORMAL_SCOPE)
+    return JSONResponse(status_code=202, content=created)
 
 
 @router.get("/tasks/{task_id}/discoveries", tags=["tasks"])

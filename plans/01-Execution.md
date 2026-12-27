@@ -29,11 +29,11 @@ The times in the roadmap are budgets. Each phase below ends with a runnable chec
 
 ## Phase 3 · Collaboration
 
-- [ ] Validate and freeze task inputs. Implement the fixture arithmetic, separate verifier and alternate datasets in [03](03-Collaboration.md).
-- [ ] Add deterministic and live implementations of the same model interface. Map model output to strict schemas. Block unsupported tools and weight changes.
-- [ ] Implement one asynchronous workflow with durable checkpoints, cancellation checks and immutable contributions. Wire two signed handoffs. Never hold a database write transaction while waiting for a model.
-- [ ] Require a verified artifact reference before producing a report. Save event IDs, inputs, outputs, reasons, model mode and result. Add a manual delayed-response test fixture.
-- [ ] **Checkpoint** — V09 workflow assertions, V10–V12 and V33. Two different winners must follow from changed inputs. Label live status separately. Keep the V09 reward assertions pending until Phase 4.
+- [x] Validate and freeze task inputs. Implement the fixture arithmetic, separate verifier and alternate datasets in [03](03-Collaboration.md).
+- [x] Add deterministic and live implementations of the same model interface. Map model output to strict schemas. Block unsupported tools and weight changes.
+- [x] Implement one asynchronous workflow with durable checkpoints, cancellation checks and immutable contributions. Wire two signed handoffs. Never hold a database write transaction while waiting for a model.
+- [x] Require a verified artifact reference before producing a report. Save event IDs, inputs, outputs, reasons, model mode and result. Add a manual delayed-response test fixture.
+- [x] **Checkpoint** — V09 workflow assertions, V10–V12 and V33. Two different winners must follow from changed inputs. Label live status separately. Keep the V09 reward assertions pending until Phase 4.
 
 ## Phase 4 · Trust
 
