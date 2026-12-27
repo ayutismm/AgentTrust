@@ -18,8 +18,10 @@ from fastapi.staticfiles import StaticFiles
 from app.api import router as api_router
 from app.auth import SessionManager
 from app.config import PROJECT_ROOT, Settings, redact_text
+from app.controls import recover_on_startup
 from app.db import Database
 from app.errors import register_exception_handlers
+from app.events import ws_router
 from app.identity import KeyStore
 from app.registry import sync_key_availability
 from app.reputation import apply_completion_rewards_in_tx, apply_wrong_contribution_penalty_in_tx
@@ -52,6 +54,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if auto_recover:
+            recover_on_startup(db)
             sync_key_availability(db, keystore, scope_id=NORMAL_SCOPE)
         if announce_code:
             # Print one-time startup operator code privately to stdout only (never logged or returned by API).
@@ -117,6 +120,7 @@ def create_app(
 
     register_exception_handlers(app)
     app.include_router(api_router)
+    app.include_router(ws_router)
 
     # Serve compiled React SPA if present (production/demo mode).
     dist_dir = Path(PROJECT_ROOT) / "frontend" / "dist"

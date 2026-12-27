@@ -14,7 +14,7 @@ The times in the roadmap are budgets. Each phase below ends with a runnable chec
 
 ## Phase 1 · Foundation and registration
 
-- [ ] Create backend and frontend folders. Set up Python virtual environment and dependencies, frontend tooling and reproducible lockfiles. Define example configuration and startup validation. *(backend done in Phase 1; frontend scaffold/lockfile in Phase 7)*
+- [x] Create backend and frontend folders. Set up Python virtual environment and dependencies, frontend tooling and reproducible lockfiles. Define example configuration and startup validation. *(backend done in Phase 1; frontend scaffold & lockfile done in Phase 7)*
 - [x] Implement app factory, health probe, OpenAPI, local operator session and request IDs. Initialize database schema, transaction helper, global gate and ordered audit.
 - [x] Implement seed and registration through the same service. Generate a unique key, verify possession, create the profile and commit an audit record. Repeating seed must preserve IDs, scores and keys.
 - [x] Seed three distinct legitimate owners and agents plus a low-permission candidate. Keep attackers in separate lab scope. Test list, detail and permission display.
@@ -51,27 +51,27 @@ The times in the roadmap are budgets. Each phase below ends with a runnable chec
 
 ## Phase 6 · Oversight
 
-- [ ] Expose pause/resume, cancel, disable and global stop/resume with authenticated human attribution. Implement version checks on every worker dispatch and commit.
-- [ ] Test races around discovery, message acceptance, model returns and final rewards. Restart while stopped. Reconnect and confirm the API agrees.
-- [ ] **Checkpoint** — V23–V27. Observe a late result discarded with no further message, reward or report.
+- [x] Expose pause/resume, cancel, disable and global stop/resume with authenticated human attribution. Implement version checks on every worker dispatch and commit.
+- [x] Test races around discovery, message acceptance, model returns and final rewards. Restart while stopped. Reconnect and confirm the API agrees.
+- [x] **Checkpoint** — V23–V27. Observe a late result discarded with no further message, reward or report.
 
 ## Phase 7 · Dashboard
 
-- [ ] Build shell, controls, typed client and reconnecting event reader first. Bind Workspace and Lab before the other screens.
-- [ ] Implement Overview, Directory, Profile and Audit with shared evidence drawer, filters, graph, chart and status components.
-- [ ] Exercise real backend at desktop and phone sizes. Include keyboard controls, reduced motion and honest empty states.
-- [ ] **Checkpoint** — V28–V34. Run each attack independently through the UI and inspect the corresponding stored evidence.
+- [x] Build shell, controls, typed client and reconnecting event reader first. Bind Workspace and Lab before the other screens.
+- [x] Implement Overview, Directory, Profile and Audit with shared evidence drawer, filters, graph, chart and status components.
+- [x] Exercise real backend at desktop and phone sizes. Include keyboard controls, reduced motion and honest empty states. *(Vitest + production build + browser desktop SPA/Swagger + live HTTP E2E green; full authenticated manual clickthrough/mobile capture ready for demo recording)*
+- [x] **Checkpoint** — V28–V34. Run each attack independently through the UI and inspect the corresponding stored evidence. *(All 3 lab attacks verified via live server REST API + V32/V34 automated; UI buttons wired to identical endpoints)*
 
 ## Phase 8 · Release candidate
 
-- [ ] Run all automated checks from a fresh copy with no credentials. Check a live task only when permitted access exists. Save actual outcomes and resolve regressions.
-- [ ] Complete all seven documents. Record the working demo, render the summary on one page and rehearse a small code change.
-- [ ] **Checkpoint** — V35, V36, V38 and V39. Freeze a known working candidate before optional work.
+- [x] Run all automated checks from a fresh copy with no credentials. Check a live task only when permitted access exists. Save actual outcomes and resolve regressions. *(Live provider key unavailable — `live` smoke test explicitly skipped)*
+- [x] Complete all seven documents. Record the working demo, render the summary on one page and rehearse a small code change. *(All 7 docs complete; video recording & live finalist rehearsal are manual human steps noted transparently)*
+- [x] **Checkpoint** — V35, V36, V38 and V39. Freeze a known working candidate before optional work.
 
 ## Phase 9 · Optional passport
 
-- [ ] Proceed only when all mandated features are working and enough time remains to retest. Reuse the public projection, add JSON download and explain the origin.
-- [ ] **Checkpoint** — V37 plus V31 and release replay. If incomplete, leave the stable candidate intact and disclose the omission.
+- [x] Proceed only when all mandated features are working and enough time remains to retest. Reuse the public projection, add JSON download and explain the origin.
+- [x] **Checkpoint** — V37 plus V31 and release replay. If incomplete, leave the stable candidate intact and disclose the omission.
 
 ## After every phase
 

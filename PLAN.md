@@ -69,10 +69,10 @@ Cut optional passport signing first, then the passport, custom animation, elabor
 
 ## Final release gate
 
-- [ ] Fresh local install works from documented commands with no credentials in the package.
-- [ ] A judge can submit a synthetic task, see two agent-initiated searches and open a verified report.
-- [ ] A second input changes the result. Each security scenario can be rerun alone and together.
-- [ ] All control and trust assertions have recorded results. The display agrees with the database.
-- [ ] The demo, single-page summary including AI log, working code and setup instructions are present.
-- [ ] All open gaps, skipped live checks, evidence paths and deliberately excluded features are disclosed.
-- [ ] The exact submitted revision and delivery confirmation are recorded.
+- [x] Fresh local install works from documented commands with no credentials in the package. *(Backend venv + lockfile + seed + frontend npm build verified; zero credentials tracked)*
+- [x] A judge can submit a synthetic task, see two agent-initiated searches and open a verified report.
+- [x] A second input changes the result. Each security scenario can be rerun alone and together.
+- [x] All control and trust assertions have recorded results. The display agrees with the database. *(Offline suite `32 passed`; `V12 live` explicitly skipped — no API key configured)*
+- [ ] The demo, single-page summary including AI log, working code and setup instructions are present. *(All 7 docs, one-page `HACKATHON_REPORT.md`, `DEMO_SCRIPT.md`, and working code present; video recording is a manual step)*
+- [x] All open gaps, skipped live checks, evidence paths and deliberately excluded features are disclosed.
+- [ ] The exact submitted revision and delivery confirmation are recorded. *(Pending entrant submission via organizer portal before 28 Dec 7:00 PM IST)*

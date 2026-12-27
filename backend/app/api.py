@@ -21,6 +21,15 @@ from app.auth import (
     save_idempotency_receipt,
 )
 from app.config import Settings, get_policy_version, load_contracts, load_datasets
+from app.controls import (
+    cancel_task,
+    disable_agent,
+    emergency_stop,
+    global_resume,
+    pause_task,
+    resume_task,
+    retry_blocked_task,
+)
 from app.db import Database
 from app.discovery import build_role_request, evaluate_candidates, serialize_discovery
 from app.errors import AppError
@@ -44,8 +53,11 @@ from app.models import (
     SecurityIncident,
     SystemState,
     Task,
+    TaskParticipant,
+    Validation,
     VerifiedReview,
 )
+from app.passport import build_trust_passport
 from app.registry import (
     get_agent_profile,
     list_agents,
@@ -57,12 +69,17 @@ from app.registry import (
 from app.reputation import rebuild_reputation_from_ledger
 from app.reviews import serialize_review_attempt, submit_signed_review
 from app.schemas import (
+    AgentDisableRequest,
     AgentRegisterRequest,
     DiscoveryPreviewRequest,
     HealthResponse,
     LabRunRequest,
     SessionStartRequest,
+    SystemResumeRequest,
+    SystemStopRequest,
+    TaskCancelRequest,
     TaskCreateRequest,
+    TaskRevisionRequest,
 )
 from app.seed import NORMAL_SCOPE
 from app.workflow import (
@@ -145,6 +162,221 @@ def end_session(request: Request, response: Response) -> dict[str, Any]:
     mgr.revoke(request.cookies.get(SESSION_COOKIE_NAME))
     mgr.clear_cookie(response)
     return {"authenticated": False, "operator_id": op_session.operator_id}
+
+
+@router.get("/network", tags=["overview"])
+def get_network_overview(request: Request) -> dict[str, Any]:
+    """Summary metrics and collaboration edges strictly scoped to normal work."""
+    require_operator(request)
+    db = _get_db(request)
+    settings = _get_settings(request)
+    with db.read_session() as session:
+        sys_state = session.get(SystemState, 1)
+        agents = list(session.execute(select(Agent).where(Agent.scope_id == NORMAL_SCOPE)).scalars().all())
+        tasks = list(session.execute(select(Task).where(Task.scope_id == NORMAL_SCOPE)).scalars().all())
+        incidents = list(session.execute(select(SecurityIncident).where(SecurityIncident.scope_id == NORMAL_SCOPE)).scalars().all())
+
+        # Latest active or most recent normal task edges for the SVG graph.
+        focus_task = (
+            session.execute(
+                select(Task)
+                .where(Task.scope_id == NORMAL_SCOPE)
+                .order_by(Task.updated_at.desc())
+                .limit(1)
+            ).scalar_one_or_none()
+        )
+        edges: list[dict[str, Any]] = []
+        if focus_task is not None:
+            msgs = list(
+                session.execute(
+                    select(Message).where(Message.task_id == focus_task.id).order_by(Message.accepted_at.asc())
+                ).scalars().all()
+            )
+            vals = list(
+                session.execute(
+                    select(Validation).where(Validation.task_id == focus_task.id)
+                ).scalars().all()
+            )
+            val_decision = vals[-1].decision if vals else None
+            for m in msgs:
+                edges.append(
+                    {
+                        "task_id": focus_task.id,
+                        "message_id": m.id,
+                        "from_id": m.sender_id,
+                        "to_id": m.recipient_id,
+                        "kind": m.kind,
+                        "label": f"{m.kind} · signed" + (f" · {val_decision}" if m.kind == "verified" and val_decision else ""),
+                        "status": val_decision or "signed",
+                    }
+                )
+            if not edges:
+                parts = {p.role: p.agent_id for p in session.execute(select(TaskParticipant).where(TaskParticipant.task_id == focus_task.id)).scalars().all()}
+                if "analyst" in parts and "verifier" in parts:
+                    edges.append({"task_id": focus_task.id, "from_id": parts["analyst"], "to_id": parts["verifier"], "kind": "assignment", "label": "assigned", "status": "assigned"})
+                if "verifier" in parts and "reporter" in parts:
+                    edges.append({"task_id": focus_task.id, "from_id": parts["verifier"], "to_id": parts["reporter"], "kind": "assignment", "label": "assigned", "status": "assigned"})
+
+        recent = query_audit(session, scope_id=NORMAL_SCOPE, limit=8, order="desc")["items"]
+        running_states = {"queued", "analyzing", "verifying", "reporting"}
+        return {
+            "scope_id": NORMAL_SCOPE,
+            "mode": settings.app_mode,
+            "live_available": settings.live_available,
+            "stopped": bool(sys_state.stopped) if sys_state else False,
+            "epoch": int(sys_state.epoch) if sys_state else 1,
+            "stopped_reason": sys_state.reason if (sys_state and sys_state.stopped) else None,
+            "stopped_by": sys_state.operator_id if (sys_state and sys_state.stopped) else None,
+            "stopped_at": sys_state.changed_at if (sys_state and sys_state.stopped) else None,
+            "counts": {
+                "agents_total": len(agents),
+                "agents_active": sum(1 for a in agents if a.status == "active"),
+                "tasks_total": len(tasks),
+                "tasks_running": sum(1 for t in tasks if t.state in running_states),
+                "tasks_completed": sum(1 for t in tasks if t.state == "completed"),
+                "tasks_cancelled": sum(1 for t in tasks if t.state == "cancelled"),
+                "tasks_blocked": sum(1 for t in tasks if t.state in {"blocked", "needs_correction"}),
+                "incidents_total": len(incidents),
+            },
+            "focus_task_id": focus_task.id if focus_task else None,
+            "focus_task_state": focus_task.state if focus_task else None,
+            "edges": edges,
+            "agents": [
+                {
+                    "id": a.id,
+                    "name": a.name,
+                    "role_template": a.role_template,
+                    "status": a.status,
+                    "availability": a.availability,
+                    "reputation": a.reputation,
+                    "owner_id": a.owner_id,
+                }
+                for a in agents
+            ],
+            "latest_activity": recent,
+            "event_cursor": get_high_watermark(session, scope_id=NORMAL_SCOPE),
+        }
+
+
+@router.post("/agents/{agent_id}/disable", tags=["controls"])
+def disable_agent_route(agent_id: str, payload: AgentDisableRequest, request: Request) -> dict[str, Any]:
+    op = require_operator(request, check_csrf=True)
+    db = _get_db(request)
+    res = disable_agent(db, scope_id=NORMAL_SCOPE, operator_id=op.operator_id, agent_id=agent_id, reason=payload.reason)
+    # Cooperatively cancel affected running coroutines.
+    for tid in res["affected_task_ids"]:
+        coro = request.app.state.active_tasks.pop(tid, None)
+        if coro and not coro.done():
+            coro.cancel()
+    return res
+
+
+@router.post("/tasks/{task_id}/pause", tags=["controls"])
+def pause_task_route(task_id: str, payload: TaskRevisionRequest, request: Request) -> dict[str, Any]:
+    op = require_operator(request, check_csrf=True)
+    db = _get_db(request)
+    res = pause_task(
+        db,
+        scope_id=NORMAL_SCOPE,
+        operator_id=op.operator_id,
+        task_id=task_id,
+        expected_revision=payload.expected_revision,
+        reason=payload.reason,
+    )
+    coro = request.app.state.active_tasks.pop(task_id, None)
+    if coro and not coro.done():
+        coro.cancel()
+    return res
+
+
+@router.post("/tasks/{task_id}/resume", tags=["controls"])
+async def resume_task_route(task_id: str, payload: TaskRevisionRequest, request: Request) -> dict[str, Any]:
+    op = require_operator(request, check_csrf=True)
+    db = _get_db(request)
+    res = resume_task(
+        db,
+        scope_id=NORMAL_SCOPE,
+        operator_id=op.operator_id,
+        task_id=task_id,
+        expected_revision=payload.expected_revision,
+    )
+    if res["state"] in {"queued", "analyzing", "verifying", "reporting"}:
+        _schedule_workflow(request.app, task_id, scope_id=NORMAL_SCOPE)
+    return res
+
+
+@router.post("/tasks/{task_id}/retry", tags=["controls"])
+async def retry_task_route(task_id: str, payload: TaskRevisionRequest, request: Request) -> dict[str, Any]:
+    op = require_operator(request, check_csrf=True)
+    db = _get_db(request)
+    res = retry_blocked_task(
+        db,
+        scope_id=NORMAL_SCOPE,
+        operator_id=op.operator_id,
+        task_id=task_id,
+        expected_revision=payload.expected_revision,
+    )
+    _schedule_workflow(request.app, task_id, scope_id=NORMAL_SCOPE)
+    return res
+
+
+@router.post("/tasks/{task_id}/cancel", tags=["controls"])
+def cancel_task_route(task_id: str, payload: TaskCancelRequest, request: Request) -> dict[str, Any]:
+    op = require_operator(request, check_csrf=True)
+    db = _get_db(request)
+    res = cancel_task(db, scope_id=NORMAL_SCOPE, operator_id=op.operator_id, task_id=task_id, reason=payload.reason)
+    coro = request.app.state.active_tasks.pop(task_id, None)
+    if coro and not coro.done():
+        coro.cancel()
+    return res
+
+
+@router.post("/system/stop", tags=["controls"])
+def system_stop_route(payload: SystemStopRequest, request: Request) -> Response:
+    op = require_operator(request, check_csrf=True)
+    db = _get_db(request)
+    idem_key = request.headers.get(IDEMPOTENCY_HEADER_NAME)
+    body_dict = payload.model_dump()
+    body_digest, cached = check_idempotency_receipt(
+        db,
+        operator_id=op.operator_id,
+        command="POST /system/stop",
+        idempotency_key=idem_key,
+        body_obj=body_dict,
+    )
+    if cached is not None:
+        return JSONResponse(status_code=cached["status_code"], content=cached["response"])
+
+    res = emergency_stop(db, operator_id=op.operator_id, reason=payload.reason)
+    if idem_key and body_digest:
+        with db.write_tx() as session:
+            save_idempotency_receipt(
+                session,
+                operator_id=op.operator_id,
+                command="POST /system/stop",
+                idempotency_key=idem_key,
+                body_digest=body_digest,
+                status_code=200,
+                response_obj=res,
+            )
+    # Cooperatively cancel every running coroutine across normal and lab scopes.
+    for key, coro in list(request.app.state.active_tasks.items()):
+        request.app.state.active_tasks.pop(key, None)
+        if coro and not coro.done():
+            coro.cancel()
+    return JSONResponse(status_code=200, content=res)
+
+
+@router.post("/system/resume", tags=["controls"])
+def system_resume_route(payload: SystemResumeRequest, request: Request) -> dict[str, Any]:
+    op = require_operator(request, check_csrf=True)
+    db = _get_db(request)
+    return global_resume(
+        db,
+        operator_id=op.operator_id,
+        expected_epoch=payload.expected_epoch,
+        reason=payload.reason,
+    )
 
 
 @router.get("/datasets", tags=["datasets"])
@@ -308,6 +540,23 @@ def get_agent_reviews_route(
             ).scalars().all()
         )
         return {"agent_id": agent_id, "items": [serialize_review(r) for r in rows]}
+
+
+@router.get("/agents/{agent_id}/passport", tags=["passport"])
+def get_agent_passport_route(
+    agent_id: str,
+    request: Request,
+    download: bool = Query(default=False),
+) -> Response:
+    """Return an allowlisted, unsigned, point-in-time local Trust Passport projection."""
+    require_operator(request)
+    db = _get_db(request)
+    with db.read_session() as session:
+        passport = build_trust_passport(session, agent_id, scope_id=NORMAL_SCOPE)
+    headers = {}
+    if download:
+        headers["Content-Disposition"] = f'attachment; filename="trust-passport-{agent_id[:8]}.json"'
+    return JSONResponse(status_code=200, content=passport, headers=headers)
 
 
 @router.post("/discovery", tags=["discovery"])

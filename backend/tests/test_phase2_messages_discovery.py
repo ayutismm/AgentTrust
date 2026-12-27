@@ -49,7 +49,7 @@ def phase2_env(tmp_path: Path):
         agent_key_dir=str(key_dir),
         operator_access_code=op_code,
     )
-    app = create_app(settings=settings, announce_code=False, clock_fn=lambda: FIXED_NOW)
+    app = create_app(settings=settings, announce_code=False, auto_recover=False, clock_fn=lambda: FIXED_NOW)
     db: Database = app.state.db
     ks: KeyStore = app.state.keystore
     seed_database(db, ks)

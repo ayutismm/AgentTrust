@@ -1,0 +1,52 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    background-color: #081321;
+    color: #eaf4ff;
+    min-height: 100%;
+  }
+
+  :focus-visible {
+    outline: 2px solid #50dff2;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.surface-card {
+  @apply rounded-xl border border-navy-700/80 bg-navy-850 shadow-sm;
+}
+
+.btn-primary {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg bg-cyanx-400 px-3.5 py-2 text-sm font-semibold text-navy-950 transition hover:bg-cyanx-500 disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+.btn-secondary {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg border border-navy-700 bg-navy-900 px-3.5 py-2 text-sm font-medium text-ice-50 transition hover:border-cyanx-400/60 hover:bg-navy-800 disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+.btn-danger {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+.input-field {
+  @apply w-full rounded-lg border border-navy-700 bg-navy-950 px-3 py-2 text-sm text-ice-50 placeholder-ice-400/60 focus:border-cyanx-400 focus:outline-none;
+}

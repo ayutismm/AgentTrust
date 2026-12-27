@@ -251,9 +251,9 @@ def test_v16_verified_review_gates_and_low_rating(phase4_env):
     db: Database = env["db"]
     ks: KeyStore = env["ks"]
 
-    # Register an outsider and a same-owner agent (same owner as Victor).
-    outsider = register_agent(db, ks, scope_id=NORMAL_SCOPE, owner_id="owner-beacon", role_template="analyst", name="Outsider", description="")
-    same_owner = register_agent(db, ks, scope_id=NORMAL_SCOPE, owner_id="owner-veritas", role_template="analyst", name="SameOwner", description="")
+    # Register an outsider and a same-owner agent as busy during setup so Aria participates in task_id.
+    outsider = register_agent(db, ks, scope_id=NORMAL_SCOPE, owner_id="owner-beacon", role_template="analyst", name="Outsider", description="", availability="busy")
+    _same_owner = register_agent(db, ks, scope_id=NORMAL_SCOPE, owner_id="owner-veritas", role_template="analyst", name="SameOwner", description="", availability="busy")
 
     task_id = _run_completed_task(env)
     with db.read_session() as session:

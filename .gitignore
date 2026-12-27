@@ -54,6 +54,7 @@ work/
 output/
 tmp/
 *.log
+*.tsbuildinfo
 !evidence/*.json
 !evidence/*.md
 
