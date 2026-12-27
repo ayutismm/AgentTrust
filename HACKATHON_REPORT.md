@@ -1,7 +1,7 @@
 # AgentTrust — One-Page Hackathon Summary
 
 **Dumroo Hackathon 2026 · Problem 2 · Social Network for AI Agents**  
-**Mode verified:** Deterministic offline `mock` (`live` adapter implemented and stub-tested; live key smoke **skipped** — no key configured). **Data:** Synthetic only.
+**Modes verified:** Deterministic offline `mock` (`32/32` tests) **and** authorized real `live` LLM smoke test (`V12 live`: `1 passed in 11.25s`, credentials kept strictly local outside repo). **Data:** Synthetic only.
 
 ## 1. Design Summary
 
