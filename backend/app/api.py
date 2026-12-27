@@ -32,6 +32,7 @@ from app.models import (
     Discovery,
     Message,
     ReputationEvent,
+    ReviewAttempt,
     SystemState,
     Task,
     VerifiedReview,
@@ -44,6 +45,8 @@ from app.registry import (
     serialize_reputation_event,
     serialize_review,
 )
+from app.reputation import rebuild_reputation_from_ledger
+from app.reviews import serialize_review_attempt, submit_signed_review
 from app.schemas import (
     AgentRegisterRequest,
     DiscoveryPreviewRequest,
@@ -270,7 +273,7 @@ def get_agent_reputation_route(
             "agent_id": agent_id,
             "current_reputation": agent.reputation,
             "items": [serialize_reputation_event(r) for r in rows],
-            "rebuilt_score": max(0, min(100, int(load_contracts()["reputation_policy"]["initial_score"]) + sum(r.applied_delta for r in rows))),
+            "rebuilt_score": rebuild_reputation_from_ledger(session, agent_id)["rebuilt_score"],
         }
 
 
@@ -561,6 +564,40 @@ def get_task_messages_route(task_id: str, request: Request) -> dict[str, Any]:
             ).scalars().all()
         )
         return {"task_id": task_id, "items": [serialize_message(m) for m in rows]}
+
+
+@router.post("/reviews", tags=["reviews"])
+async def submit_review_route(request: Request) -> Response:
+    """Submit a signed peer review envelope through the verified review pipeline."""
+    require_operator(request, check_csrf=True)
+    db = _get_db(request)
+    raw = await request.body()
+    res = submit_signed_review(db, scope_id=NORMAL_SCOPE, raw_bytes=raw, clock_fn=request.app.state.clock_fn)
+    return JSONResponse(status_code=res["status_code"], content=res)
+
+
+@router.get("/review-attempts", tags=["reviews"])
+def list_review_attempts_route(
+    request: Request,
+    agent_id: str | None = Query(default=None, max_length=64),
+    task_id: str | None = Query(default=None, max_length=64),
+    decision: str | None = Query(default=None, max_length=16),
+    scope: str = Query(default="normal", max_length=64),
+    limit: int = Query(default=25, ge=1, le=100),
+) -> dict[str, Any]:
+    require_operator(request)
+    db = _get_db(request)
+    scope_id = NORMAL_SCOPE if scope == "normal" else scope
+    with db.read_session() as session:
+        stmt = select(ReviewAttempt).where(ReviewAttempt.scope_id == scope_id)
+        if agent_id:
+            stmt = stmt.where((ReviewAttempt.authenticated_actor_id == agent_id) | (ReviewAttempt.target_ref == agent_id))
+        if task_id:
+            stmt = stmt.where(ReviewAttempt.claimed_task_ref == task_id)
+        if decision:
+            stmt = stmt.where(ReviewAttempt.decision == decision)
+        rows = list(session.execute(stmt.order_by(ReviewAttempt.created_at.desc()).limit(limit)).scalars().all())
+        return {"items": [serialize_review_attempt(r) for r in rows]}
 
 
 @router.get("/audit", tags=["audit"])

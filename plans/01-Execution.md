@@ -37,10 +37,10 @@ The times in the roadmap are budgets. Each phase below ends with a runnable chec
 
 ## Phase 4 · Trust
 
-- [ ] Implement the reputation ledger, score clamp, idempotency, stats and event references. Place task completion and rewards in one transaction.
-- [ ] Add signed peer reviews with ownership, participation, contribution, repeat and cap checks. Persist every rejection.
-- [ ] Verify rollback, duplicate submissions and concurrent review attempts against a real temporary SQLite file.
-- [ ] **Checkpoint** — full V09 and V13–V17. Rebuild a displayed score from its ledger.
+- [x] Implement the reputation ledger, score clamp, idempotency, stats and event references. Place task completion and rewards in one transaction.
+- [x] Add signed peer reviews with ownership, participation, contribution, repeat and cap checks. Persist every rejection.
+- [x] Verify rollback, duplicate submissions and concurrent review attempts against a real temporary SQLite file.
+- [x] **Checkpoint** — full V09 and V13–V17. Rebuild a displayed score from its ledger.
 
 ## Phase 5 · Lab
 

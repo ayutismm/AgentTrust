@@ -22,6 +22,7 @@ from app.db import Database
 from app.errors import register_exception_handlers
 from app.identity import KeyStore
 from app.registry import sync_key_availability
+from app.reputation import apply_completion_rewards_in_tx, apply_wrong_contribution_penalty_in_tx
 from app.seed import NORMAL_SCOPE
 
 logger = logging.getLogger("agenttrust")
@@ -80,8 +81,8 @@ def create_app(
     app.state.clock_fn = clock_fn or (lambda: datetime.now(timezone.utc))
     app.state.active_tasks = {}  # task_id -> asyncio.Task
     app.state.model_adapter_factory = None  # injectable test hook
-    app.state.on_completion_tx = None  # wired in Phase 4 (reputation.py)
-    app.state.on_rejection_tx = None  # wired in Phase 4/5
+    app.state.on_completion_tx = apply_completion_rewards_in_tx
+    app.state.on_rejection_tx = apply_wrong_contribution_penalty_in_tx
 
     @app.middleware("http")
     async def request_context_middleware(request: Request, call_next):
