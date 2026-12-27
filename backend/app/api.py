@@ -1,0 +1,310 @@
+"""Thin FastAPI REST router for AgentTrust (Phase 1 core endpoints)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Query, Request, Response
+from fastapi.responses import JSONResponse
+from sqlalchemy import select
+
+from app.audit import get_high_watermark, query_audit
+from app.auth import (
+    IDEMPOTENCY_HEADER_NAME,
+    SESSION_COOKIE_NAME,
+    SessionManager,
+    check_idempotency_receipt,
+    check_origin,
+    require_operator,
+    save_idempotency_receipt,
+)
+from app.config import Settings, get_policy_version, load_contracts, load_datasets
+from app.db import Database
+from app.errors import AppError
+from app.identity import KeyStore
+from app.models import Agent, ReputationEvent, SystemState, VerifiedReview
+from app.registry import (
+    get_agent_profile,
+    list_agents,
+    list_owners,
+    register_agent,
+    serialize_reputation_event,
+    serialize_review,
+)
+from app.schemas import AgentRegisterRequest, HealthResponse, SessionStartRequest
+from app.seed import NORMAL_SCOPE
+
+router = APIRouter(prefix="/api/v1")
+
+
+def _get_db(request: Request) -> Database:
+    return request.app.state.db
+
+
+def _get_keystore(request: Request) -> KeyStore:
+    return request.app.state.keystore
+
+
+def _get_settings(request: Request) -> Settings:
+    return request.app.state.settings
+
+
+@router.get("/health", response_model=HealthResponse, tags=["system"])
+def health_check(request: Request) -> dict[str, Any]:
+    db = _get_db(request)
+    settings = _get_settings(request)
+    db_info = db.check_ready()
+    with db.read_session() as session:
+        sys_state = session.get(SystemState, 1)
+        stopped = bool(sys_state.stopped) if sys_state else False
+        epoch = int(sys_state.epoch) if sys_state else 1
+    return {
+        "status": "ok",
+        "database": db_info,
+        "default_mode": settings.app_mode,
+        "live_available": settings.live_available,
+        "lab_enabled": settings.enable_lab,
+        "stopped": stopped,
+        "epoch": epoch,
+        "policy_version": get_policy_version(),
+    }
+
+
+@router.post("/session", tags=["session"])
+def start_session(payload: SessionStartRequest, request: Request, response: Response) -> dict[str, Any]:
+    settings = _get_settings(request)
+    check_origin(request.headers.get("origin"), settings.allowed_origins_list, require_present=False)
+    mgr: SessionManager = request.app.state.session_manager
+    raw_token, op_session = mgr.verify_and_create(payload.code, payload.operator_label)
+    mgr.set_cookie(response, raw_token)
+    return {
+        "authenticated": True,
+        "operator_id": op_session.operator_id,
+        "csrf_token": op_session.csrf_token,
+        "ttl_seconds": settings.session_ttl_seconds,
+    }
+
+
+@router.get("/session", tags=["session"])
+def get_session(request: Request) -> dict[str, Any]:
+    mgr: SessionManager = request.app.state.session_manager
+    op_session = mgr.get_by_token(request.cookies.get(SESSION_COOKIE_NAME))
+    if op_session is None:
+        return {"authenticated": False}
+    return {
+        "authenticated": True,
+        "operator_id": op_session.operator_id,
+        "csrf_token": op_session.csrf_token,
+    }
+
+
+@router.delete("/session", tags=["session"])
+def end_session(request: Request, response: Response) -> dict[str, Any]:
+    settings = _get_settings(request)
+    check_origin(request.headers.get("origin"), settings.allowed_origins_list, require_present=False)
+    mgr: SessionManager = request.app.state.session_manager
+    op_session = require_operator(request, check_csrf=True)
+    mgr.revoke(request.cookies.get(SESSION_COOKIE_NAME))
+    mgr.clear_cookie(response)
+    return {"authenticated": False, "operator_id": op_session.operator_id}
+
+
+@router.get("/datasets", tags=["datasets"])
+def get_datasets() -> dict[str, Any]:
+    data = load_datasets()
+    contracts = load_contracts()
+    return {
+        "schema_version": data["schema_version"],
+        "currency": data["currency"],
+        "bounds": data["bounds"],
+        "presets": data["presets"],
+        "datasets": list(data["datasets"].values()),
+        "role_templates": contracts["role_templates"],
+        "policy_version": contracts["policy_version"],
+    }
+
+
+@router.get("/owners", tags=["registry"])
+def get_owners(request: Request) -> dict[str, Any]:
+    require_operator(request)
+    db = _get_db(request)
+    with db.read_session() as session:
+        return {"items": list_owners(session, scope_id=NORMAL_SCOPE)}
+
+
+@router.post("/agents", status_code=201, tags=["registry"])
+def create_agent_route(payload: AgentRegisterRequest, request: Request) -> Response:
+    op = require_operator(request, check_csrf=True)
+    db = _get_db(request)
+    keystore = _get_keystore(request)
+    idem_key = request.headers.get(IDEMPOTENCY_HEADER_NAME)
+    body_dict = payload.model_dump()
+    body_digest, cached = check_idempotency_receipt(
+        db,
+        operator_id=op.operator_id,
+        command="POST /agents",
+        idempotency_key=idem_key,
+        body_obj=body_dict,
+    )
+    if cached is not None:
+        return JSONResponse(status_code=cached["status_code"], content=cached["response"])
+
+    with db.read_session() as session:
+        sys_state = session.get(SystemState, 1)
+        if sys_state and sys_state.stopped:
+            raise AppError(
+                "SYSTEM_STOPPED",
+                "Global emergency stop is active. Resume explicitly before registering agents.",
+                status_code=409,
+            )
+
+    profile = register_agent(
+        db,
+        keystore,
+        scope_id=NORMAL_SCOPE,
+        owner_id=payload.owner_id,
+        role_template=payload.role_template,
+        name=payload.name,
+        description=payload.description,
+        capabilities=payload.capabilities,
+        allowed_operations=payload.allowed_operations,
+        denied_operations=payload.denied_operations,
+        availability=payload.availability,
+        actor_kind="operator",
+        actor_id=op.operator_id,
+    )
+    if idem_key and body_digest:
+        with db.write_tx() as session:
+            save_idempotency_receipt(
+                session,
+                operator_id=op.operator_id,
+                command="POST /agents",
+                idempotency_key=idem_key,
+                body_digest=body_digest,
+                status_code=201,
+                response_obj=profile,
+                linked_resource=profile["id"],
+            )
+    return JSONResponse(status_code=201, content=profile)
+
+
+@router.get("/agents", tags=["registry"])
+def list_agents_route(
+    request: Request,
+    q: str | None = Query(default=None, max_length=120),
+    capability: str | None = Query(default=None, max_length=64),
+    verified: bool | None = Query(default=None),
+    status: str | None = Query(default=None, max_length=32),
+    limit: int = Query(default=25, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    require_operator(request)
+    db = _get_db(request)
+    with db.read_session() as session:
+        return list_agents(
+            session,
+            scope_id=NORMAL_SCOPE,
+            q=q,
+            capability=capability,
+            verified=verified,
+            status=status,
+            limit=limit,
+            offset=offset,
+        )
+
+
+@router.get("/agents/{agent_id}", tags=["registry"])
+def get_agent_route(agent_id: str, request: Request) -> dict[str, Any]:
+    require_operator(request)
+    db = _get_db(request)
+    with db.read_session() as session:
+        return get_agent_profile(session, agent_id, scope_id=NORMAL_SCOPE)
+
+
+@router.get("/agents/{agent_id}/reputation", tags=["registry"])
+def get_agent_reputation_route(
+    agent_id: str,
+    request: Request,
+    limit: int = Query(default=25, ge=1, le=100),
+) -> dict[str, Any]:
+    require_operator(request)
+    db = _get_db(request)
+    with db.read_session() as session:
+        agent = session.get(Agent, agent_id)
+        if agent is None or agent.scope_id != NORMAL_SCOPE:
+            raise AppError("NOT_FOUND", "Agent not found in this scope.", status_code=404)
+        rows = list(
+            session.execute(
+                select(ReputationEvent)
+                .where(ReputationEvent.agent_id == agent_id, ReputationEvent.scope_id == NORMAL_SCOPE)
+                .order_by(ReputationEvent.created_at.desc(), ReputationEvent.id.desc())
+                .limit(limit)
+            ).scalars().all()
+        )
+        return {
+            "agent_id": agent_id,
+            "current_reputation": agent.reputation,
+            "items": [serialize_reputation_event(r) for r in rows],
+            "rebuilt_score": max(0, min(100, int(load_contracts()["reputation_policy"]["initial_score"]) + sum(r.applied_delta for r in rows))),
+        }
+
+
+@router.get("/agents/{agent_id}/reviews", tags=["registry"])
+def get_agent_reviews_route(
+    agent_id: str,
+    request: Request,
+    limit: int = Query(default=25, ge=1, le=100),
+) -> dict[str, Any]:
+    require_operator(request)
+    db = _get_db(request)
+    with db.read_session() as session:
+        agent = session.get(Agent, agent_id)
+        if agent is None or agent.scope_id != NORMAL_SCOPE:
+            raise AppError("NOT_FOUND", "Agent not found in this scope.", status_code=404)
+        rows = list(
+            session.execute(
+                select(VerifiedReview)
+                .where(VerifiedReview.subject_id == agent_id, VerifiedReview.scope_id == NORMAL_SCOPE)
+                .order_by(VerifiedReview.created_at.desc())
+                .limit(limit)
+            ).scalars().all()
+        )
+        return {"agent_id": agent_id, "items": [serialize_review(r) for r in rows]}
+
+
+@router.get("/audit", tags=["audit"])
+def get_audit_route(
+    request: Request,
+    after: int = Query(default=0, ge=0),
+    through: int | None = Query(default=None, ge=0),
+    task_id: str | None = Query(default=None, max_length=64),
+    agent_id: str | None = Query(default=None, max_length=64),
+    run_id: str | None = Query(default=None, max_length=64),
+    event_type: str | None = Query(default=None, alias="type", max_length=64),
+    severity: str | None = Query(default=None, max_length=16),
+    q: str | None = Query(default=None, max_length=120),
+    limit: int = Query(default=25, ge=1, le=100),
+    order: str = Query(default="asc", pattern="^(asc|desc)$"),
+    scope: str = Query(default="normal", max_length=64),
+) -> dict[str, Any]:
+    require_operator(request)
+    db = _get_db(request)
+    # Allow inspecting normal scope or a specific lab run's scope (never wildcard cross-scope leak by default).
+    scope_id = NORMAL_SCOPE if scope == "normal" else scope
+    with db.read_session() as session:
+        result = query_audit(
+            session,
+            scope_id=scope_id,
+            after=after,
+            through=through,
+            task_id=task_id,
+            agent_id=agent_id,
+            run_id=run_id,
+            event_type=event_type,
+            severity=severity,
+            q=q,
+            limit=limit,
+            order=order,
+        )
+        result["watermark"] = get_high_watermark(session, scope_id=scope_id)
+        return result

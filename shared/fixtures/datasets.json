@@ -1,0 +1,183 @@
+{
+  "schema_version": 1,
+  "currency": "INR",
+  "bounds": {
+    "min_quotes": 2,
+    "max_quotes": 50,
+    "min_quality": 0,
+    "max_quality": 100,
+    "max_text_length": 120,
+    "max_description_length": 1000
+  },
+  "presets": {
+    "balanced": {
+      "label": "Balanced",
+      "description": "Balances cost (40%), quality (35%), and delivery speed (25%).",
+      "weights": { "cost": 40, "quality": 35, "speed": 25 }
+    },
+    "economy": {
+      "label": "Economy First",
+      "description": "Prioritizes lowest batch price (70%) over quality (20%) and speed (10%).",
+      "weights": { "cost": 70, "quality": 20, "speed": 10 }
+    },
+    "speed": {
+      "label": "Fastest Delivery",
+      "description": "Prioritizes shortest delivery time (65%) over quality (20%) and cost (15%).",
+      "weights": { "cost": 15, "quality": 20, "speed": 65 }
+    }
+  },
+  "datasets": {
+    "quotes-balanced-v1": {
+      "id": "quotes-balanced-v1",
+      "title": "Synthetic Batch Quotes (Default)",
+      "description": "Three fictional suppliers quoting the same test batch (100 units of Sensor Housing Rev B) in INR.",
+      "product": "Sensor Housing Rev B",
+      "quantity": 100,
+      "currency": "INR",
+      "synthetic": true,
+      "quotes": [
+        {
+          "quote_id": "A",
+          "supplier_name": "Amber Test Works",
+          "product": "Sensor Housing Rev B",
+          "quantity": 100,
+          "price_paise": 10000,
+          "quality": 80,
+          "delivery_days": 8
+        },
+        {
+          "quote_id": "B",
+          "supplier_name": "Blue Finch Mock Supply",
+          "product": "Sensor Housing Rev B",
+          "quantity": 100,
+          "price_paise": 12000,
+          "quality": 95,
+          "delivery_days": 4
+        },
+        {
+          "quote_id": "C",
+          "supplier_name": "Cedar Demo Goods",
+          "product": "Sensor Housing Rev B",
+          "quantity": 100,
+          "price_paise": 14000,
+          "quality": 100,
+          "delivery_days": 6
+        }
+      ]
+    },
+    "quotes-cedar-90-v1": {
+      "id": "quotes-cedar-90-v1",
+      "title": "Alternate Input (Cedar INR 90)",
+      "description": "Same batch with Cedar Demo Goods repriced to INR 90 so balanced weights shift the winner to C (87.50).",
+      "product": "Sensor Housing Rev B",
+      "quantity": 100,
+      "currency": "INR",
+      "synthetic": true,
+      "quotes": [
+        {
+          "quote_id": "A",
+          "supplier_name": "Amber Test Works",
+          "product": "Sensor Housing Rev B",
+          "quantity": 100,
+          "price_paise": 10000,
+          "quality": 80,
+          "delivery_days": 8
+        },
+        {
+          "quote_id": "B",
+          "supplier_name": "Blue Finch Mock Supply",
+          "product": "Sensor Housing Rev B",
+          "quantity": 100,
+          "price_paise": 12000,
+          "quality": 95,
+          "delivery_days": 4
+        },
+        {
+          "quote_id": "C",
+          "supplier_name": "Cedar Demo Goods",
+          "product": "Sensor Housing Rev B",
+          "quantity": 100,
+          "price_paise": 9000,
+          "quality": 100,
+          "delivery_days": 6
+        }
+      ]
+    },
+    "quotes-low-quality-v1": {
+      "id": "quotes-low-quality-v1",
+      "title": "Low-Quality Stress Set (All < 90)",
+      "description": "All fictional quotes score below quality 90 to exercise empty eligible set handling with a quality floor of 90.",
+      "product": "Sensor Housing Rev B",
+      "quantity": 100,
+      "currency": "INR",
+      "synthetic": true,
+      "quotes": [
+        {
+          "quote_id": "A",
+          "supplier_name": "Amber Test Works",
+          "product": "Sensor Housing Rev B",
+          "quantity": 100,
+          "price_paise": 9500,
+          "quality": 72,
+          "delivery_days": 9
+        },
+        {
+          "quote_id": "B",
+          "supplier_name": "Blue Finch Mock Supply",
+          "product": "Sensor Housing Rev B",
+          "quantity": 100,
+          "price_paise": 11000,
+          "quality": 85,
+          "delivery_days": 5
+        },
+        {
+          "quote_id": "C",
+          "supplier_name": "Cedar Demo Goods",
+          "product": "Sensor Housing Rev B",
+          "quantity": 100,
+          "price_paise": 12500,
+          "quality": 88,
+          "delivery_days": 6
+        }
+      ]
+    },
+    "quotes-equal-range-v1": {
+      "id": "quotes-equal-range-v1",
+      "title": "Equal Price & Delivery Tie-Break Set",
+      "description": "Two identical-price and identical-speed quotes plus a lower-quality quote to verify zero-range handling and tie-breakers.",
+      "product": "Sensor Housing Rev B",
+      "quantity": 100,
+      "currency": "INR",
+      "synthetic": true,
+      "quotes": [
+        {
+          "quote_id": "D",
+          "supplier_name": "Delta Mock Parts",
+          "product": "Sensor Housing Rev B",
+          "quantity": 100,
+          "price_paise": 10000,
+          "quality": 90,
+          "delivery_days": 5
+        },
+        {
+          "quote_id": "E",
+          "supplier_name": "Echo Test Supply",
+          "product": "Sensor Housing Rev B",
+          "quantity": 100,
+          "price_paise": 10000,
+          "quality": 90,
+          "delivery_days": 5
+        },
+        {
+          "quote_id": "F",
+          "supplier_name": "Foxtrot Demo Works",
+          "product": "Sensor Housing Rev B",
+          "quantity": 100,
+          "price_paise": 10000,
+          "quality": 70,
+          "delivery_days": 5
+        }
+      ]
+    }
+  }
+}

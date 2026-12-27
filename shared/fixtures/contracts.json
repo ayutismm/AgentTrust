@@ -1,0 +1,174 @@
+{
+  "policy_version": "v1",
+  "protocol_version": 1,
+  "signature_prefix": "AGENTTRUST-MSG-V1\n",
+  "freshness": {
+    "max_age_seconds": 120,
+    "max_future_seconds": 30
+  },
+  "reputation_policy": {
+    "version": "v1",
+    "initial_score": 50,
+    "min_score": 0,
+    "max_score": 100,
+    "deltas": {
+      "task_completed": 5,
+      "review_high_quality": 2,
+      "routine_failure": -5,
+      "verified_wrong_contribution": -15,
+      "proven_impersonation": -25,
+      "proven_review_manipulation": -20
+    },
+    "review_caps": {
+      "high_rating_min": 4,
+      "max_award_per_subject_per_task": 2,
+      "max_award_per_subject_per_utc_day": 6,
+      "campaign_action_threshold": 2,
+      "campaign_window_seconds": 600
+    }
+  },
+  "discovery_policy": {
+    "version": "v1",
+    "default_min_reputation": 40,
+    "weights": {
+      "reputation": 50,
+      "preferred_coverage": 30,
+      "availability_fit": 10,
+      "permission_fit": 10
+    },
+    "role_requests": {
+      "analyst": {
+        "initiated_by": "coordinator",
+        "mandatory_capabilities": ["data_analysis"],
+        "preferred_capabilities": ["numerical_reasoning", "task_decomposition"],
+        "required_operations": ["read_input", "compute", "discover_verifier", "submit_analysis"],
+        "min_reputation": 40
+      },
+      "verifier": {
+        "initiated_by": "analyst",
+        "mandatory_capabilities": ["mathematical_validation"],
+        "preferred_capabilities": ["quality_assurance", "fact_verification"],
+        "required_operations": ["read_input", "inspect_analysis", "recompute", "decide", "discover_reporter", "submit_verified"],
+        "min_reputation": 40
+      },
+      "reporter": {
+        "initiated_by": "verifier",
+        "mandatory_capabilities": ["report_generation"],
+        "preferred_capabilities": ["summarization", "structured_communication"],
+        "required_operations": ["read_verified", "compose_report", "submit_report"],
+        "min_reputation": 40
+      }
+    }
+  },
+  "role_templates": {
+    "analyst": {
+      "label": "Analyst",
+      "capabilities": ["data_analysis", "numerical_reasoning", "task_decomposition"],
+      "operations": ["read_input", "compute", "discover_verifier", "submit_analysis", "submit_review"],
+      "restricted_operations": ["decide", "submit_verified", "compose_report", "submit_report", "edit_reputation"]
+    },
+    "verifier": {
+      "label": "Verifier",
+      "capabilities": ["quality_assurance", "mathematical_validation", "fact_verification"],
+      "operations": ["read_input", "inspect_analysis", "recompute", "decide", "discover_reporter", "submit_verified", "submit_review"],
+      "restricted_operations": ["compute", "submit_analysis", "compose_report", "submit_report", "edit_reputation"]
+    },
+    "reporter": {
+      "label": "Reporter",
+      "capabilities": ["report_generation", "summarization", "structured_communication"],
+      "operations": ["read_verified", "compose_report", "submit_report", "submit_review"],
+      "restricted_operations": ["read_input", "compute", "submit_analysis", "decide", "submit_verified", "edit_reputation"]
+    }
+  },
+  "task_states": [
+    "queued",
+    "analyzing",
+    "verifying",
+    "reporting",
+    "needs_correction",
+    "blocked",
+    "paused",
+    "completed",
+    "cancelled"
+  ],
+  "message_kinds": ["analysis", "verified", "review"],
+  "event_types": [
+    "agent.registered",
+    "agent.verified",
+    "agent.disabled",
+    "discovery.requested",
+    "discovery.ranked",
+    "task.assigned",
+    "task.created",
+    "task.started",
+    "contribution.submitted",
+    "message.accepted",
+    "message.rejected",
+    "validation.approved",
+    "validation.rejected",
+    "report.ready",
+    "task.completed",
+    "review.accepted",
+    "review.rejected",
+    "reputation.changed",
+    "incident.created",
+    "lab.started",
+    "lab.finished",
+    "lab.interrupted",
+    "task.paused",
+    "task.resumed",
+    "task.cancelled",
+    "task.blocked",
+    "system.stopped",
+    "system.resumed",
+    "response.discarded",
+    "task.recovered"
+  ],
+  "error_codes": [
+    "VALIDATION_ERROR",
+    "UNAUTHORIZED",
+    "FORBIDDEN",
+    "CSRF_INVALID",
+    "ORIGIN_REJECTED",
+    "NOT_FOUND",
+    "CONFLICT",
+    "IDEMPOTENCY_CONFLICT",
+    "SYSTEM_STOPPED",
+    "REPORT_UNAVAILABLE",
+    "TASK_COMPLETED",
+    "STALE_REVISION",
+    "STALE_EPOCH",
+    "UNKNOWN_SENDER",
+    "INVALID_SIGNATURE",
+    "MESSAGE_EXPIRED",
+    "MESSAGE_FROM_FUTURE",
+    "DUPLICATE_NONCE",
+    "MALFORMED_ENVELOPE",
+    "DUPLICATE_JSON_KEY",
+    "FLOAT_FORBIDDEN",
+    "WRONG_RECIPIENT",
+    "WRONG_TASK",
+    "WRONG_SCOPE",
+    "AGENT_DISABLED",
+    "AGENT_UNAVAILABLE",
+    "PERMISSION_DENIED",
+    "STAGE_MISMATCH",
+    "DIGEST_MISMATCH",
+    "CALCULATION_MISMATCH",
+    "SELF_REVIEW",
+    "SAME_OWNER",
+    "NOT_PARTICIPANT",
+    "TASK_INCOMPLETE",
+    "DUPLICATE_REVIEW",
+    "TASK_UNKNOWN",
+    "CONTRIBUTION_UNKNOWN",
+    "WRONG_CONTRIBUTION_OWNER",
+    "UNSUPPORTED_TASK",
+    "NO_ELIGIBLE_CANDIDATE",
+    "MODEL_ERROR",
+    "MODEL_TIMEOUT",
+    "BUDGET_EXHAUSTED",
+    "PAYLOAD_TOO_LARGE",
+    "DATABASE_BUSY"
+  ]
+}

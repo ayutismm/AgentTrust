@@ -1,0 +1,13 @@
+# AgentTrust | AI Development Log
+
+This log records truthful AI assistance used during planning and implementation.
+Development AI tools are distinct from AgentTrust's runtime model adapter (`mock` deterministic mode vs optional `live` LLM provider).
+No credentials, private keys, or unverified test claims are recorded here.
+
+## Entries
+
+| Date/Time (IST) | Phase | Tool / Model | Task | Assistance Used | Output Checked | Actual Issue | Human Change / Rejection & Reason | Verification Command | Observed Result | Commit / Evidence |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-27 | Planning (Pre-build) | ChatGPT / Codex | Compare official 2-page PDF challenge with AgentTrust brief and draft roadmap | Drafted `PLAN.md`, `REQUIREMENTS.md`, and `plans/01`–`08` with proposed contracts, fixtures, acceptance tests, and release steps | Planning documents reviewed before implementation | None claimed; no application code or runtime test result was produced during planning | N/A (planning baseline) | N/A (planning only) | Planning complete; implementation pending | Initial docs in project root |
+| 2026-12-27 22:42 | Pre-build / Repo Init | Antigravity / Gemini | Initialize git repo, `.gitignore`, `.env.example`, shared frozen fixtures, and initial `ARCHITECTURE.md` | Created repo scaffolding and froze role, state, error code, dataset, and policy definitions from `plans/01`–`05` | Read all 10 markdown specs before writing files | None yet | Set `MOCK_DELAY_MS=0` default (non-zero opt-in for demo stops) and left `OPERATOR_ACCESS_CODE=` blank so startup always prints a random one-time code privately | `git init -b main` | Repository initialized on `main` | Pre-Phase-1 commit |
+| 2026-12-27 22:56 | Phase 1 · Foundation | Antigravity / Gemini | Implement config, DB/models (18 tables), audit, Ed25519/RFC8785 identity, keystore, registry, idempotent seed, session/CSRF/idempotency auth, FastAPI app, and tests (`V01`, `V02`, initial `V31`) | Generated backend foundation modules and Phase 1 test suite | Verified via `pytest` and double `app.seed` run | (1) `pytest.ini` accidentally used TOML syntax instead of INI; (2) `KeyStore.__init__` eagerly created directories on import; (3) Windows `ProactorEventLoop` self-pipe inside `TestClient` stalled under sandboxed loopback restrictions | Fixed `pytest.ini` to INI syntax + set `asyncio_default_fixture_loop_scope = function`; made `KeyStore` create its directory lazily on `save_private_key`; guarded module-level `app` during pytest imports; ran `TestClient` tests with loopback enabled | `python -m pytest tests/test_phase1_foundation.py` & double `python -m app.seed` | `3 passed in 1.63s`; seed #1 created 5, seed #2 created 0 preserved 5 | Phase 1 checkpoint |
