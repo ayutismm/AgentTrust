@@ -22,10 +22,10 @@ The times in the roadmap are budgets. Each phase below ends with a runnable chec
 
 ## Phase 2 · Messages and discovery
 
-- [ ] Implement typed payloads, canonical signing, public-key lookup, freshness and transactional nonce protection. Use one gateway for internal and API traffic.
-- [ ] Restrict operations by role, task membership and current phase. Keep rejected messages separate from accepted work.
-- [ ] Filter, rank and persist every discovery decision. Test a high-reputation but ineligible agent, tied candidates, fallback and no candidate.
-- [ ] **Checkpoint** — V03–V08. Show why a signed message may still be refused.
+- [x] Implement typed payloads, canonical signing, public-key lookup, freshness and transactional nonce protection. Use one gateway for internal and API traffic.
+- [x] Restrict operations by role, task membership and current phase. Keep rejected messages separate from accepted work.
+- [x] Filter, rank and persist every discovery decision. Test a high-reputation but ineligible agent, tied candidates, fallback and no candidate.
+- [x] **Checkpoint** — V03–V08. Show why a signed message may still be refused.
 
 ## Phase 3 · Collaboration
 

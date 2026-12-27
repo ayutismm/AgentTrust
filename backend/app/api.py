@@ -20,9 +20,11 @@ from app.auth import (
 )
 from app.config import Settings, get_policy_version, load_contracts, load_datasets
 from app.db import Database
+from app.discovery import build_role_request, evaluate_candidates, serialize_discovery
 from app.errors import AppError
 from app.identity import KeyStore
-from app.models import Agent, ReputationEvent, SystemState, VerifiedReview
+from app.messages import accept_handoff_message, serialize_message
+from app.models import Agent, Discovery, Message, ReputationEvent, SystemState, Task, VerifiedReview
 from app.registry import (
     get_agent_profile,
     list_agents,
@@ -31,7 +33,12 @@ from app.registry import (
     serialize_reputation_event,
     serialize_review,
 )
-from app.schemas import AgentRegisterRequest, HealthResponse, SessionStartRequest
+from app.schemas import (
+    AgentRegisterRequest,
+    DiscoveryPreviewRequest,
+    HealthResponse,
+    SessionStartRequest,
+)
 from app.seed import NORMAL_SCOPE
 
 router = APIRouter(prefix="/api/v1")
@@ -270,6 +277,90 @@ def get_agent_reviews_route(
             ).scalars().all()
         )
         return {"agent_id": agent_id, "items": [serialize_review(r) for r in rows]}
+
+
+@router.post("/discovery", tags=["discovery"])
+def preview_discovery_route(payload: DiscoveryPreviewRequest, request: Request) -> dict[str, Any]:
+    """Operator preview only — explains ranking without assigning any agent."""
+    require_operator(request, check_csrf=True)
+    db = _get_db(request)
+    req_spec = build_role_request(
+        payload.target_role,
+        min_reputation=payload.min_reputation,
+        mandatory_capabilities=payload.mandatory_capabilities,
+        preferred_capabilities=payload.preferred_capabilities,
+        required_operations=payload.required_operations,
+    )
+    with db.read_session() as session:
+        result = evaluate_candidates(
+            session,
+            scope_id=NORMAL_SCOPE,
+            request_spec=req_spec,
+            task_id=payload.task_id,
+            exclude_agent_ids=set(payload.exclude_agent_ids),
+        )
+        result["preview_only"] = True
+        return result
+
+
+@router.post("/messages", tags=["messages"])
+async def submit_message_route(request: Request) -> Response:
+    """Validate and accept a signed handoff envelope through the same gateway used internally."""
+    require_operator(request, check_csrf=True)
+    db = _get_db(request)
+    raw = await request.body()
+    clock_fn = request.app.state.clock_fn
+    res = accept_handoff_message(db, scope_id=NORMAL_SCOPE, raw_bytes=raw, clock_fn=clock_fn)
+    if not res.accepted:
+        return JSONResponse(
+            status_code=res.status_code,
+            content={
+                "code": res.reason_code,
+                "message": res.message,
+                "request_id": getattr(request.state, "request_id", "unknown"),
+                "retryable": False,
+                "field_errors": {},
+                "event_ref": str(res.audit_seq) if res.audit_seq else None,
+                "verification": res.to_status_dict(),
+            },
+        )
+    return JSONResponse(status_code=201, content=res.to_status_dict())
+
+
+@router.get("/tasks/{task_id}/discoveries", tags=["tasks"])
+def get_task_discoveries_route(task_id: str, request: Request) -> dict[str, Any]:
+    require_operator(request)
+    db = _get_db(request)
+    with db.read_session() as session:
+        task = session.get(Task, task_id)
+        if task is None or task.scope_id != NORMAL_SCOPE:
+            raise AppError("NOT_FOUND", "Task not found in this scope.", status_code=404)
+        rows = list(
+            session.execute(
+                select(Discovery)
+                .where(Discovery.task_id == task_id, Discovery.scope_id == NORMAL_SCOPE)
+                .order_by(Discovery.created_at.asc(), Discovery.id.asc())
+            ).scalars().all()
+        )
+        return {"task_id": task_id, "items": [serialize_discovery(d) for d in rows]}
+
+
+@router.get("/tasks/{task_id}/messages", tags=["tasks"])
+def get_task_messages_route(task_id: str, request: Request) -> dict[str, Any]:
+    require_operator(request)
+    db = _get_db(request)
+    with db.read_session() as session:
+        task = session.get(Task, task_id)
+        if task is None or task.scope_id != NORMAL_SCOPE:
+            raise AppError("NOT_FOUND", "Task not found in this scope.", status_code=404)
+        rows = list(
+            session.execute(
+                select(Message)
+                .where(Message.task_id == task_id, Message.scope_id == NORMAL_SCOPE)
+                .order_by(Message.accepted_at.asc(), Message.id.asc())
+            ).scalars().all()
+        )
+        return {"task_id": task_id, "items": [serialize_message(m) for m in rows]}
 
 
 @router.get("/audit", tags=["audit"])

@@ -7,7 +7,9 @@ import os
 import sys
 import uuid
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Callable
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -30,6 +32,7 @@ def create_app(
     *,
     announce_code: bool = True,
     auto_recover: bool = True,
+    clock_fn: Callable[[], datetime] | None = None,
 ) -> FastAPI:
     """Create and configure a single-process AgentTrust FastAPI application."""
     cfg = settings or Settings()
@@ -74,6 +77,7 @@ def create_app(
     app.state.keystore = keystore
     app.state.session_manager = session_manager
     app.state.runtime_secrets = runtime_secrets
+    app.state.clock_fn = clock_fn or (lambda: datetime.now(timezone.utc))
 
     @app.middleware("http")
     async def request_context_middleware(request: Request, call_next):
